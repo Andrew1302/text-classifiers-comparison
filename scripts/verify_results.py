@@ -118,6 +118,13 @@ def main() -> None:
             is_validation = (folds == fold_number).to_numpy()
             features = embeddings[encoder][is_validation]
             fold_predictions = predictions[is_validation]
+            scaler = fitted["pipeline"].named_steps["scaler"]
+            training_features = embeddings[encoder][~is_validation]
+            check(
+                scaler.n_samples_seen_ == len(training_features)
+                and np.allclose(scaler.mean_, training_features.mean(axis=0, dtype=np.float64)),
+                f"{name} fold {fold_number}: scaler fitted on the {len(training_features)} training rows only",
+            )
             same_labels = np.array_equal(fitted["pipeline"].predict(features), fold_predictions["y_pred"].to_numpy())
             same_probabilities = np.allclose(
                 fitted["pipeline"].predict_proba(features)[:, 1], fold_predictions["toxic_probability"], atol=1e-12

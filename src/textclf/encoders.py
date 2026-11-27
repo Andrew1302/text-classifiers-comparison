@@ -68,7 +68,10 @@ class FrozenEncoder:
     @property
     def commit_hash(self) -> str:
         """Return the Hub commit of the loaded files (the name of their snapshot folder)."""
-        return Path(try_to_load_from_cache(self.spec.hf_id, "config.json")).parent.name
+        config_path = try_to_load_from_cache(self.spec.hf_id, "config.json")
+        if not isinstance(config_path, str):
+            raise RuntimeError(f"{self.spec.hf_id}: config.json is not in the Hugging Face cache")
+        return Path(config_path).parent.name
 
     def encode(self, texts: list[str]) -> np.ndarray:
         """Encode texts in batches of similar length and return the vectors in the input order."""
@@ -107,8 +110,9 @@ def load_or_encode(
     fingerprint = text_fingerprint(texts)
     if array_path.exists() and metadata_path.exists() and not force:
         metadata = json.loads(metadata_path.read_text())
-        if metadata["text_sha256"] != fingerprint or metadata["max_length"] != max_length:
-            raise ValueError(f"{array_path} was built from other texts or max_length; rerun with FORCE_RECOMPUTE")
+        expected = {"hf_id": spec.hf_id, "pooling": POOLING, "max_length": max_length, "text_sha256": fingerprint}
+        if any(metadata[key] != value for key, value in expected.items()):
+            raise ValueError(f"{array_path} was built from other texts or settings; rerun with FORCE_RECOMPUTE")
         embeddings = np.load(array_path)
         if embeddings.shape[0] != len(texts):
             raise ValueError(f"{array_path}: {embeddings.shape[0]} rows, expected {len(texts)}")

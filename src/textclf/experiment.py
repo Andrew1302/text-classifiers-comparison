@@ -8,6 +8,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.pipeline import Pipeline
 
 from textclf.classifiers import build_classifier, training_summary
 from textclf.folds import folds_fingerprint
@@ -85,27 +86,36 @@ class CrossValidationExperiment:
 
     def _load_or_fit(self, fold_number: int, is_training: np.ndarray) -> dict:
         path = self.model_path(fold_number)
-        training_rows_sha256 = hashlib.sha256(self.labels.index[is_training].to_numpy().tobytes()).hexdigest()
+        pipeline = build_classifier(self.classifier_name)
+        fingerprint = self._training_fingerprint(is_training, pipeline)
         if path.exists() and not self.force:
             fitted = joblib.load(path)
-            if fitted["training_rows_sha256"] != training_rows_sha256:
-                raise ValueError(f"{path} was trained on other rows; rerun with FORCE_RECOMPUTE")
+            if fitted["training_fingerprint"] != fingerprint:
+                raise ValueError(f"{path} was fitted on other data or settings; rerun with FORCE_RECOMPUTE")
             return fitted
-        pipeline = build_classifier(self.classifier_name)
         start = time.perf_counter()
         pipeline.fit(self.features[is_training], self.labels.to_numpy()[is_training])
         fitted = {
             "pipeline": pipeline,
             "fit_seconds": round(time.perf_counter() - start, 2),
-            "training_rows_sha256": training_rows_sha256,
+            "training_fingerprint": fingerprint,
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         joblib.dump(fitted, path)
         return fitted
 
+    def _training_fingerprint(self, is_training: np.ndarray, pipeline: Pipeline) -> str:
+        """Hash of the training rows, their features and labels, and the unfitted pipeline's settings."""
+        digest = hashlib.sha256()
+        digest.update(self.labels.index[is_training].to_numpy().tobytes())
+        digest.update(np.ascontiguousarray(self.features[is_training]).tobytes())
+        digest.update(self.labels.to_numpy()[is_training].tobytes())
+        digest.update(repr(pipeline.get_params(deep=True)).encode())
+        return digest.hexdigest()
 
-def save_results(results: list[ExperimentResult], results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Write per-fold metrics, out-of-fold predictions, the summary and the tables; return per-fold and summary."""
+
+def save_results(results: list[ExperimentResult], results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Write per-fold metrics, out-of-fold predictions, the summary and the tables, and return the three frames."""
     per_fold = pd.concat([result.per_fold for result in results], ignore_index=True)
     out_of_fold = pd.concat([result.out_of_fold for result in results], ignore_index=True)
     summary = summarize(per_fold)
@@ -117,18 +127,26 @@ def save_results(results: list[ExperimentResult], results_dir: Path) -> tuple[pd
     for (encoder, classifier), configuration_folds in per_fold.groupby(CONFIGURATION_COLUMNS, sort=False):
         table_stem = results_dir / "tables" / f"per_fold__{encoder}__{classifier}"
         export_table(fold_table(configuration_folds).round(4), table_stem)
-    return per_fold, summary
+    return per_fold, out_of_fold, summary
 
 
-def training_diagnostics(per_fold: pd.DataFrame) -> pd.DataFrame:
-    """Summarize per configuration what training chose: C per fold, iterations, early-stopping score, fit time."""
-    grouped = per_fold.groupby(CONFIGURATION_COLUMNS, sort=False)
-    diagnostics = pd.DataFrame(
-        {"max_iterations": grouped["n_iter"].max(), "fit_seconds_total": grouped["fit_seconds"].sum()}
-    )
-    if "chosen_C" in per_fold:
-        chosen_c = grouped["chosen_C"].agg(lambda values: ", ".join(f"{c:.3g}" for c in values.dropna()))
-        diagnostics.insert(0, "chosen_C_per_fold", chosen_c)
-    if "best_validation_score" in per_fold:
-        diagnostics.insert(2, "early_stopping_accuracy_mean", grouped["best_validation_score"].mean())
+def training_diagnostics(per_fold: pd.DataFrame, classifier: str) -> pd.DataFrame:
+    """Per encoder, what training chose for one classifier: C and lbfgs iterations (logreg) or epochs (mlp)."""
+    rows = per_fold[per_fold["classifier"] == classifier]
+    grouped = rows.groupby("encoder", sort=False)
+    if classifier == "logreg":
+        diagnostics = pd.DataFrame(
+            {
+                "C_per_fold": grouped["chosen_C"].agg(lambda values: ", ".join(f"{c:.3g}" for c in values)),
+                "max_lbfgs_iterations": grouped["n_iter"].max(),
+            }
+        )
+    else:
+        diagnostics = pd.DataFrame(
+            {
+                "epochs_per_fold": grouped["n_iter"].agg(lambda values: ", ".join(str(n) for n in values)),
+                "early_stopping_accuracy_mean": grouped["best_validation_score"].mean(),
+            }
+        )
+    diagnostics["fit_seconds_5_folds"] = grouped["fit_seconds"].sum()
     return diagnostics

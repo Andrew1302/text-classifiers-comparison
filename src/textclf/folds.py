@@ -38,6 +38,6 @@ def folds_fingerprint(fold: pd.Series) -> str:
 def fold_balance(labels: pd.Series, fold: pd.Series) -> pd.DataFrame:
     """Count rows and toxic ratio in each validation fold."""
     per_fold = labels.groupby(fold).agg(n_rows="size", n_toxic="sum")
-    per_fold["toxic_ratio"] = per_fold["n_toxic"] / per_fold["n_rows"]
+    per_fold["toxic_ratio"] = (per_fold["n_toxic"] / per_fold["n_rows"]).round(4)
     per_fold.index.name = "fold"
     return per_fold

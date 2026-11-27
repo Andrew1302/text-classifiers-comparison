@@ -2840,6 +2840,7 @@ name = "textclf"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "huggingface-hub" },
     { name = "jinja2" },
     { name = "joblib" },
     { name = "matplotlib" },
@@ -2863,6 +2864,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "huggingface-hub", specifier = ">=2.5.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "joblib", specifier = ">=1.6.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
@@ -2871,8 +2873,8 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.6.1,<1.7" },
     { name = "scipy", specifier = "<1.17" },
     { name = "tabulate", specifier = ">=0.10.0" },
-    { name = "torch", specifier = ">=2.15.0" },
-    { name = "transformers", specifier = ">=5.24.1" },
+    { name = "torch", specifier = ">=2.14" },
+    { name = "transformers", specifier = ">=5.22" },
 ]
 
 [package.metadata.requires-dev]

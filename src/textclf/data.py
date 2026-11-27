@@ -98,4 +98,4 @@ def class_counts(datasets: dict[str, pd.DataFrame]) -> pd.DataFrame:
         name: {"tweets": len(dataset), "toxic": int(dataset["label"].sum()), "toxic_ratio": dataset["label"].mean()}
         for name, dataset in datasets.items()
     }
-    return pd.DataFrame.from_dict(rows, orient="index")
+    return pd.DataFrame.from_dict(rows, orient="index").round(3)

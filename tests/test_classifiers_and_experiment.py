@@ -54,3 +54,11 @@ def test_cached_model_trained_on_other_rows_raises(separable_problem, tmp_path):
         CrossValidationExperiment(
             "synthetic", "logreg", features, labels, make_folds(labels, 5, 7), tmp_path, False
         ).run()
+
+
+def test_cached_model_fitted_on_other_features_raises(separable_problem, tmp_path):
+    features, labels = separable_problem
+    fold = make_folds(labels, 5, 42)
+    CrossValidationExperiment("synthetic", "mlp", features, labels, fold, tmp_path, False).run()
+    with pytest.raises(ValueError, match="FORCE_RECOMPUTE"):
+        CrossValidationExperiment("synthetic", "mlp", features * 2, labels, fold, tmp_path, False).run()
