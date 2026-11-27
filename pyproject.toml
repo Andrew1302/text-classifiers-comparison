@@ -1,0 +1,30 @@
+[project]
+name = "textclf"
+version = "0.1.0"
+description = "Frozen Transformer encoders as feature extractors for toxicity classification on ToLD-Br"
+authors = [
+    { name = "Andrew", email = "andrewcsa@usp.br" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "joblib>=1.6.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pandas>=3.1.1",
+    "scikit-learn>=1.9.1",
+    "torch>=2.15.0",
+    "transformers>=5.24.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.10,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "jupyter>=1.1.1",
+    "nbconvert>=7.17.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
