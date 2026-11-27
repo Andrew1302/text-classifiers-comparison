@@ -1,0 +1,137 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{mathptmx}
+\usepackage{microtype}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage[brazilian]{cleveref}
+
+\graphicspath{{figures/}}
+\crefname{table}{Tabela}{Tabelas}
+\crefname{figure}{Figura}{Figuras}
+
+\title{\bfseries Encoders Transformer congelados para detecção de toxicidade em tweets do ToLD-Br}
+\author{
+  Gabriel Silva Vilas (NUSP 13680150) \and
+  Fabrício dos Reis Ferreira (NUSP 12552645) \and
+  Andrew Carvalho de Sá (NUSP 13681252)\\[6pt]
+  \small PCS3838 Inteligência Artificial, Escola Politécnica da Universidade de São Paulo
+}
+\date{Novembro de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Este trabalho compara três encoders Transformer de propósito geral, BERTimbau, mBERT e XLM-R, usados congelados para gerar um vetor por tweet, com Regressão Logística (LR) e Perceptron Multicamadas (MLP) treinados sobre esses vetores para a classificação binária de toxicidade no ToLD-Br. Em validação cruzada estratificada com cinco folds sobre 20.813 tweets, o BERTimbau chega a F1 macro de 0,733 e supera o XLM-R (0,698) e o mBERT (0,677) em todos os folds, com os dois classificadores. A troca entre LR e MLP muda o F1 macro em menos de 0,01 para o mesmo encoder. O melhor resultado fica 0,027 abaixo do BERTimbau com fine tuning relatado pelos autores do conjunto de dados.
+\end{abstract}
+
+\section{O conjunto de dados ToLD-Br}
+\label{sec:dataset}
+
+O ToLD-Br (\emph{Toxic Language Dataset for Brazilian Portuguese}) foi publicado por João Augusto Leite e Diego Silva, da Universidade Federal de São Carlos, e Kalina Bontcheva e Carolina Scarton, da Universidade de Sheffield, na conferência AACL-IJCNLP 2020~\cite{leite2020toxic}. Os autores o construíram para treinar e avaliar detectores de comentários tóxicos em português brasileiro, idioma em que, até então, havia poucos conjuntos rotulados para a tarefa, em contraste com o inglês. Os dados e as anotações estão no repositório dos autores (\url{https://github.com/JAugusto97/ToLD-Br}); usamos o arquivo \texttt{ToLD-BR.csv} no commit \texttt{6b325d2}.
+
+\paragraph{Coleta.} Os tweets foram coletados entre julho e agosto de 2019 com o Twitter Collector do GATE Cloud, por duas estratégias. A primeira buscou termos com alta probabilidade de aparecer em tweets tóxicos, como ``gay'', ``mulherzinha'' e ``nordestino''. Como uma amostra restrita a palavras-chave limitaria o que um modelo aprende sobre toxicidade, a segunda estratégia coletou tweets que mencionam cerca de 50 usuários influentes e frequentemente alvo de ofensas, como Jair Bolsonaro e Neymar Jr. De mais de 10 milhões de tweets únicos, os autores sortearam 21.000, dos quais 12.600 (60\%) vieram da busca por palavras-chave. Todas as menções a usuários foram substituídas por \texttt{@user} antes da anotação.
+
+\paragraph{Anotação.} Dos 129 voluntários da UFSCar que se inscreveram, os autores selecionaram 42 com base em dados demográficos (sexo, orientação sexual, etnia e idade), para reduzir o viés de um grupo único na percepção de ofensa; ainda assim, o grupo final tem maioria branca e heterossexual. Cada anotador rotulou 1.500 tweets, e cada tweet recebeu três anotações independentes, que podem marcar zero ou mais das categorias LGBTQ+fobia, obsceno, insulto, racismo, misoginia e xenofobia. A concordância entre anotadores, medida pelo $\alpha$ de Krippendorff, vai de 0,48 (racismo) a 0,68 (LGBTQ+fobia), com média 0,55. O CSV traz, para cada tweet, o texto e o número de anotadores (0 a 3) que marcaram cada categoria. Conferimos que as contagens por categoria do arquivo coincidem com a Tabela~6 do artigo (por exemplo, 6.652 tweets com ao menos uma marcação de obsceno e 138 de racismo).
+
+\paragraph{Rótulo binário.} Adotamos a versão binária e a regra menos restritiva do artigo, a mesma dos experimentos dos autores: um tweet é tóxico quando ao menos um anotador marcou alguma categoria. Essa regra resulta em 9.255 tweets tóxicos (44,1\%) e 11.745 não tóxicos, exatamente os números do artigo. A versão por categoria não se presta a uma classificação multiclasse, porque as categorias coocorrem no mesmo tweet e são muito desbalanceadas: racismo e xenofobia têm menos de 160 tweets cada.
+
+\paragraph{Duplicatas.} O arquivo contém 187 textos repetidos (comparados após remover espaços nas pontas), distribuídos em 174 grupos, 59 deles com rótulos diferentes entre as cópias. Mantivemos a primeira ocorrência de cada texto, para que um texto idêntico não fique em treino e validação ao mesmo tempo, o que inflaria as métricas. Restam 20.813 tweets, 9.177 tóxicos (44,1\%). Quase-duplicatas permanecem: ignorando o prefixo ``rt'' de retweet, as menções \texttt{@user}, URLs, caixa e espaços, sobram 190 tweets repetidos (0,9\%). Os tweets têm em média 87 caracteres e 30 tokens no tokenizer do BERTimbau.
+
+\section{Encoders}
+\label{sec:encoders}
+
+Os três modelos têm a arquitetura de tamanho base (12 camadas, vetores de 768 dimensões, 12 cabeças de atenção), estão disponíveis no Hugging Face Hub e nenhum foi ajustado para toxicidade ou para o ToLD-Br. A comparação separa dois fatores: BERTimbau e mBERT compartilham arquitetura e objetivo de pré-treino e diferem nos dados, monolíngues ou multilíngues; o XLM-R é multilíngue, mas usa outra receita de pré-treino e um corpus muito maior. BERTimbau e mBERT são também os dois modelos que os autores do ToLD-Br ajustaram com fine tuning, o que permite comparar diretamente a versão congelada com a ajustada.
+
+\paragraph{mBERT.} O BERT, de Devlin, Chang, Lee e Toutanova, do Google~\cite{devlin2019bert}, introduziu o pré-treino bidirecional profundo de um encoder Transformer com duas tarefas: prever palavras mascaradas (MLM) e decidir se uma frase segue a outra (NSP). O mesmo modelo pré-treinado é depois ajustado para cada tarefa com apenas uma camada de saída nova. O mBERT (\texttt{google-bert/bert-base-multilingual-cased}) aplica essa receita à Wikipédia de 104 línguas, com um vocabulário WordPiece compartilhado de 119.547 subpalavras; tem 177,9 milhões de parâmetros, metade deles na matriz de embeddings do vocabulário.
+
+\paragraph{BERTimbau.} Souza, Nogueira e Lotufo, da NeuralMind e da Unicamp, treinaram o BERTimbau para o português brasileiro~\cite{souza2020bertimbau}. O modelo base (\texttt{neuralmind/bert-base-portuguese-cased}) parte dos pesos do mBERT, troca o vocabulário por um de cerca de 30 mil subpalavras (29.794 no modelo publicado) gerado a partir da Wikipédia em português e continua o pré-treino por um milhão de passos no brWaC, um corpus de páginas da web brasileira com 2,68 bilhões de tokens em 3,53 milhões de documentos, usando MLM com mascaramento de palavras inteiras e NSP~\cite{souza2019portuguese}. A novidade é ser um BERT de grande escala específico para o português: superou o mBERT em reconhecimento de entidades, similaridade semântica e inferência textual. Tem 108,9 milhões de parâmetros.
+
+\paragraph{XLM-R.} O XLM-RoBERTa, de Conneau e colegas, do Facebook AI~\cite{conneau2020xlmr}, segue a receita do RoBERTa~\cite{liu2019roberta}: só MLM, sem NSP e sem embeddings de idioma, com muito mais dados e passos de treino. O corpus CC-100 tem mais de 2~TB de texto do CommonCrawl filtrado em 100 línguas, e o vocabulário é um modelo SentencePiece de 250 mil subpalavras. A versão base (\texttt{FacebookAI/xlm-roberta-base}) tem 278,0 milhões de parâmetros, 192 milhões deles na matriz de embeddings. O artigo mostra que um único modelo multilíngue treinado nessa escala compete com modelos monolíngues e descreve a ``maldição da multilingualidade'': com capacidade fixa, acrescentar línguas acaba piorando o desempenho em cada uma.
+
+\section{Procedimentos e parâmetros}
+\label{sec:method}
+
+\paragraph{Um vetor por texto.} Cada tweet passa pelo tokenizer do próprio encoder, sem pré-processamento, já que as menções já estão anonimizadas e os três modelos distinguem maiúsculas. O vetor do tweet é a média dos estados da última camada sobre os tokens com \texttt{attention\_mask} igual a 1, ou seja, incluindo os tokens especiais e excluindo o preenchimento (padding). Os encoders ficam congelados: o modelo é colocado em modo de avaliação, os gradientes são desligados e a passagem direta roda em \texttt{torch.inference\_mode()}. Preferimos a média ao vetor do primeiro token porque, como atributos para regressão logística no SentEval, a média dos estados do BERT obteve 84,94 contra 84,66 do vetor \texttt{[CLS]}~\cite{reimers2019sbert}, e porque o XLM-R não tem objetivo de pré-treino no nível da frase. O comprimento máximo de 128 tokens trunca 0,20\% dos tweets no BERTimbau, 0,13\% no mBERT e 0,02\% no XLM-R; a regra, definida antes de olhar os resultados, era usar a menor potência de 2 a partir de 128 que truncasse no máximo 1\% em todos os tokenizers.
+
+\paragraph{Folds.} Usamos \texttt{StratifiedKFold} com cinco folds, embaralhamento e semente 42, sobre o rótulo binário. A atribuição foi calculada uma única vez, salva em arquivo e lida pelas seis configurações; cada fold tem 4.162 ou 4.163 tweets, e sua proporção de tóxicos difere no máximo 0,014 ponto percentual da proporção total.
+
+\paragraph{Classificadores.} Os dois classificadores, do scikit-learn~\cite{pedregosa2011sklearn}, ficam em um \texttt{Pipeline} cujo primeiro passo é um \texttt{StandardScaler}; assim, a padronização é ajustada apenas na parte de treino de cada fold externo. Essa parte inclui as linhas usadas na validação interna da LR e na separação do early stopping, o que afeta só a escolha de $C$ e da época de parada, nunca o fold de validação. Todos os hiperparâmetros foram fixados antes de qualquer resultado.
+\begin{itemize}
+  \item LR: \texttt{LogisticRegressionCV}, que é a \texttt{LogisticRegression} com $C$ escolhido por validação cruzada interna, com penalidade L2 e solver lbfgs escolhe a força de regularização $C$ entre 10 valores em escala logarítmica de $10^{-4}$ a $10^{4}$, por validação cruzada interna estratificada de três folds na parte de treino, maximizando o F1 macro; \texttt{max\_iter} igual a 5.000.
+  \item MLP: \texttt{MLPClassifier} com uma camada oculta de 256 unidades ReLU, uma rede pequena para entradas de 768 dimensões e cerca de 16.600 tweets de treino por fold, otimizador Adam~\cite{kingma2015adam} com taxa de aprendizado $10^{-3}$, lotes de 256 exemplos e penalidade L2 $\alpha = 10^{-3}$. O early stopping separa 10\% da parte de treino e interrompe o treino após 10 épocas sem melhora na acurácia dessa separação, com limite de 200 épocas.
+\end{itemize}
+As classes estão próximas do equilíbrio (44\% de tóxicos), por isso não usamos reamostragem nem pesos de classe.
+
+\paragraph{Métricas.} Em cada fold de validação calculamos acurácia, precisão, sensibilidade (recall) e F1 da classe tóxica, que é a classe positiva, e o F1 macro, métrica usada pelos autores do ToLD-Br. Reportamos média e desvio-padrão amostral (com $n-1$) sobre os cinco folds. As matrizes de confusão somam as predições de validação dos cinco folds, de modo que cada tweet aparece uma única vez.
+
+\paragraph{Ambiente.} Os embeddings foram calculados em uma GPU T4 do Google Colab, com Transformers~\cite{wolf2020transformers} 5.22, PyTorch 2.14 e autocast em float16, em cerca de 11~s por encoder para os 20.813 tweets. Os classificadores foram ajustados em CPU, com scikit-learn 1.6.1 e Python 3.13, em 1 a 9 minutos por configuração para os cinco folds, em um notebook de 12 núcleos. Embeddings e modelos ajustados ficam salvos e são recarregados quando o notebook é reexecutado.
+
+\section{Resultados}
+\label{sec:results}
+
+A \cref{tab:consolidated} resume as seis configurações, e a \cref{tab:per-fold}, no Apêndice~\ref{app:per-fold}, traz os valores de cada fold. Todas superam com folga o classificador que sempre prevê a classe majoritária, que tem acurácia de 0,559 e F1 macro de 0,359.
+
+\begin{table}[ht]
+  \centering
+  \caption{Média $\pm$ desvio-padrão amostral nos cinco folds de validação. Precisão, sensibilidade e F1 referem-se à classe tóxica. Em negrito, a maior média de cada coluna.}
+  \label{tab:consolidated}
+  \small
+  \input{tables/consolidated.tex}
+\end{table}
+
+Os hiperparâmetros escolhidos no treino foram estáveis. A validação cruzada interna da LR escolheu $C \approx 0{,}006$ nos 15 ajustes (três encoders e cinco folds), um ponto interno da grade, e o lbfgs convergiu em no máximo 161 iterações. A MLP parou entre 12 e 25 épocas, contando as 10 sem melhora exigidas pelo early stopping.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{confusion_matrices.pdf}
+  \caption{Matrizes de confusão das predições de validação dos cinco folds (20.813 tweets por matriz). Linhas: classificadores; colunas: encoders.}
+  \label{fig:confusion}
+\end{figure}
+
+\section{Discussão e conclusões}
+\label{sec:discussion}
+
+\paragraph{O encoder decide o resultado.} O BERTimbau supera o XLM-R, e o XLM-R supera o mBERT, em cada um dos cinco folds e com os dois classificadores. A menor diferença de F1 macro entre BERTimbau e XLM-R em um mesmo fold é 0,028, cerca de quatro vezes o desvio-padrão entre folds de qualquer configuração; entre XLM-R e mBERT é 0,008. Como BERTimbau e mBERT têm a mesma arquitetura e o mesmo objetivo de pré-treino, a diferença de F1 macro entre eles, 0,055 com LR e 0,065 com MLP, vem dos dados de pré-treino e do vocabulário. A fragmentação em subpalavras não explica a diferença, porque os dois tokenizers produzem em média 30,3 tokens por tweet. Nossa hipótese é que pesa a proximidade entre o corpus de pré-treino e a linguagem informal dos tweets: o BERTimbau viu páginas da web brasileira, o XLM-R viu páginas da web em 100 línguas e o mBERT viu apenas Wikipédia.
+
+\paragraph{LR e MLP se equivalem.} Com o mesmo encoder, a diferença de F1 macro entre MLP e LR em cada fold fica entre $-0{,}026$ e $+0{,}008$ e muda de sinal; com o BERTimbau, as médias diferem em menos de 0,001. O que muda é o ponto de operação. Com o BERTimbau, a MLP classifica 43,5\% dos tweets como tóxicos, contra 40,6\% da LR, o que reduz os falsos negativos de 3.087 para 2.798 e aumenta os falsos positivos de 2.350 para 2.673 (\cref{fig:confusion}). Um classificador não linear sobre vetores fixos não extrai mais informação do que um classificador linear bem regularizado, o que indica que o limite está na representação produzida pelo encoder congelado.
+
+\paragraph{Erros.} Nas seis configurações a sensibilidade é menor que a precisão, e os falsos negativos superam os falsos positivos: o erro mais frequente é deixar passar um tweet tóxico. Parte desses erros é esperada pela regra de rotulação, já que basta um de três anotadores marcar uma categoria para o tweet ser tóxico, e a concordância média entre anotadores é baixa ($\alpha = 0{,}55$).
+
+\paragraph{Congelado contra fine tuning.} Leite et al.~\cite{leite2020toxic} relatam F1 macro de 0,76 para o BERTimbau e 0,75 para o mBERT ajustados de ponta a ponta, e 0,74 para um modelo de saco de palavras com AutoML. O BERTimbau congelado com MLP chega a 0,733, perda de 0,027 em relação ao fine tuning; para o mBERT a perda é de 0,073. Nenhuma das seis configurações alcança o saco de palavras com AutoML, ainda que o BERTimbau fique a 0,007 dele. A comparação é indicativa, porque o artigo avalia em uma única partição 80/10/10 dos 21.000 tweets, sem remover duplicatas e sem informar a variação entre execuções.
+
+\paragraph{Limitações da validação cruzada.} Dois conjuntos de treino quaisquer têm 3 de seus 4 folds em comum (75\% das linhas de cada um), então os cinco valores de cada métrica não são independentes, e não existe estimador não enviesado da variância do erro da validação cruzada com $k$ folds~\cite{bengio2004variance}. O desvio-padrão da \cref{tab:consolidated} descreve a variação entre folds e subestima a incerteza da média. Por isso apoiamos a conclusão sobre os encoders na ordem repetida em todos os folds, e não em uma diferença de médias. As 190 quase-duplicatas da \cref{sec:dataset} podem cair em folds diferentes e favorecer levemente todas as configurações; com 0,9\% das linhas, o efeito sobre as médias deve ser pequeno, mas não o medimos. Além disso, os folds avaliam o modelo em tweets do mesmo período e das mesmas estratégias de coleta, o que não mede a generalização para outros períodos ou plataformas.
+
+\paragraph{Conclusões.} Usado como extrator congelado de atributos, o BERTimbau, pré-treinado no idioma e em texto da web, alcança F1 macro de 0,732 com um classificador linear ajustado em menos de 30~s por fold em CPU, 0,028 abaixo do mesmo modelo com fine tuning e 0,008 abaixo do saco de palavras com AutoML dos autores do conjunto de dados. A escolha do encoder pesa mais que a do classificador; nas seis configurações, a ordem BERTimbau, XLM-R, mBERT se manteve em todos os folds, enquanto LR e MLP ficaram a menos de 0,01 uma da outra.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\clearpage
+\appendix
+\section{Métricas por fold}
+\label{app:per-fold}
+
+\begin{center}
+  \captionof{table}{Métricas em cada fold de validação, com média e desvio-padrão amostral (dp).}
+  \label{tab:per-fold}
+  \footnotesize
+  \renewcommand{\arraystretch}{0.92}
+  \input{tables/per_fold.tex}
+\end{center}
+
+\end{document}
