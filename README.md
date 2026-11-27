@@ -12,7 +12,7 @@ Trabalho final de PCS3838 Inteligência Artificial (Escola Politécnica da USP).
 
 Três encoders Transformer de propósito geral, adequados ao português, ficam congelados e transformam cada tweet do ToLD-Br em um vetor de 768 dimensões. Sobre esses vetores treinamos Regressão Logística (LR) e Perceptron Multicamadas (MLP) para separar tweets tóxicos de não tóxicos. As seis configurações são comparadas por Validação Cruzada (CV) estratificada com cinco folds, os mesmos para todas.
 
-O notebook [`toldbr-frozen-encoders.ipynb`](toldbr-frozen-encoders.ipynb) está executado, com todas as saídas visíveis. A lógica fica no pacote [`src/textclf/`](src/textclf/); o notebook apenas chama o pacote e mostra os resultados.
+O notebook [`toldbr-frozen-encoders.ipynb`](toldbr-frozen-encoders.ipynb) está executado, com todas as saídas visíveis. A lógica fica no pacote [`src/textclf/`](src/textclf/); o notebook apenas chama o pacote e mostra os resultados. O relatório está em [`report/13680150_12552645_13681252.pdf`](report/13680150_12552645_13681252.pdf).
 
 ## Resultados
 
@@ -66,7 +66,7 @@ Limitação da CV: dois conjuntos de treino quaisquer têm 3 de seus 4 folds em 
 
 - `uv run pytest`: 29 testes, incluindo pooling invariante ao padding, ordem de saída igual à de entrada, estratificação dos folds e reuso dos modelos em cache; `uv run pytest -m slow` roda o BERTimbau real.
 - [`scripts/verify_results.py`](scripts/verify_results.py), escrito sem importar o pacote, refaz a partir dos arquivos salvos: dados e rótulos, folds, hash dos textos de cada embedding, todas as métricas por fold (diferença máxima 0), as predições dos 30 modelos salvos, o ajuste de cada `StandardScaler` apenas nas linhas de treino do seu fold e o ganho sobre o classificador de classe majoritária (acurácia 0,559, F1 macro 0,359).
-- Reexecutar o notebook com os caches leva cerca de 80 s e reproduz os mesmos arquivos de resultados, byte a byte.
+- Reexecutar o notebook com os caches leva de 1,5 a 3 minutos em CPU e reproduz os mesmos arquivos de resultados, byte a byte. Reajustar os 30 modelos do zero reproduz as mesmas métricas e as mesmas predições de validação.
 
 ## Reprodução
 
