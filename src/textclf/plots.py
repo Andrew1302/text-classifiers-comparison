@@ -7,10 +7,7 @@ import pandas as pd
 from matplotlib.figure import Figure
 from sklearn.metrics import ConfusionMatrixDisplay
 
-from textclf.classifiers import CLASSIFIER_DISPLAY_NAMES
-from textclf.config import CLASS_NAMES, ENCODERS
-
-ENCODER_DISPLAY_NAMES = {spec.slug: spec.display_name for spec in ENCODERS}
+from textclf.config import CLASS_NAMES, DISPLAY_NAMES
 
 
 def plot_class_distribution(labels: pd.Series) -> Figure:
@@ -45,7 +42,7 @@ def plot_confusion_matrix_grid(out_of_fold: pd.DataFrame) -> Figure:
                 colorbar=False,
                 ax=axis,
             )
-            axis.set_title(f"{ENCODER_DISPLAY_NAMES[encoder]} + {CLASSIFIER_DISPLAY_NAMES[classifier]}")
+            axis.set_title(f"{DISPLAY_NAMES[encoder]} + {DISPLAY_NAMES[classifier]}")
     figure.suptitle("Confusion matrices of the out-of-fold predictions (5-fold CV)")
     figure.tight_layout()
     return figure

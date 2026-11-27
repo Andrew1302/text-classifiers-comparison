@@ -6,8 +6,11 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
 
+from textclf.config import DISPLAY_NAMES
+
 METRIC_NAMES = ("accuracy", "precision", "recall", "f1", "f1_macro")
 CONFIGURATION_COLUMNS = ["encoder", "classifier"]
+LEITE_2020_MACRO_F1 = {"BoW + AutoML": 0.74, "BR-BERT (fine-tuned)": 0.76, "M-BERT-BR (fine-tuned)": 0.75}
 
 
 def fold_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
@@ -53,3 +56,24 @@ def export_table(table: pd.DataFrame, path_stem: Path) -> None:
     path_stem.parent.mkdir(parents=True, exist_ok=True)
     path_stem.with_suffix(".md").write_text(table.to_markdown() + "\n", encoding="utf-8")
     path_stem.with_suffix(".tex").write_text(table.to_latex(), encoding="utf-8")
+
+
+def paper_comparison(summary: pd.DataFrame) -> pd.DataFrame:
+    """Place the macro F1 of each configuration next to the binary results of Leite et al. (2020)."""
+    ours = pd.DataFrame(
+        {
+            "macro_f1": summary["f1_macro_mean"].to_numpy(),
+            "evaluation": "5-fold CV, mean",
+            "encoder": "frozen",
+        },
+        index=[f"{DISPLAY_NAMES[encoder]} + {DISPLAY_NAMES[classifier]}" for encoder, classifier in summary.index],
+    )
+    theirs = pd.DataFrame(
+        {
+            "macro_f1": list(LEITE_2020_MACRO_F1.values()),
+            "evaluation": "80/10/10 split",
+            "encoder": ["none", "fine-tuned", "fine-tuned"],
+        },
+        index=[f"Leite et al. (2020): {name}" for name in LEITE_2020_MACRO_F1],
+    )
+    return pd.concat([theirs, ours])

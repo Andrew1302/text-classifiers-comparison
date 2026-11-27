@@ -9,7 +9,6 @@ from sklearn.preprocessing import StandardScaler
 from textclf.config import SEED
 
 CLASSIFIER_NAMES = ("logreg", "mlp")
-CLASSIFIER_DISPLAY_NAMES = {"logreg": "LR", "mlp": "MLP"}
 
 LOGREG_PARAMS = {
     "Cs": 10,

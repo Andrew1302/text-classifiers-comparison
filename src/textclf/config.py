@@ -24,6 +24,8 @@ ENCODERS = (
     EncoderSpec("xlmr", "FacebookAI/xlm-roberta-base", "XLM-R"),
 )
 
+DISPLAY_NAMES = {**{spec.slug: spec.display_name for spec in ENCODERS}, "logreg": "LR", "mlp": "MLP"}
+
 
 @dataclass(frozen=True)
 class Paths:

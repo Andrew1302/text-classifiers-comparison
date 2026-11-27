@@ -90,3 +90,12 @@ def stratified_sample(dataset: pd.DataFrame, n_rows: int, seed: int) -> pd.DataF
     """Return n_rows rows with the class ratio of the full dataset, in the original order."""
     sample, _ = train_test_split(dataset, train_size=n_rows, stratify=dataset["label"], random_state=seed)
     return sample.sort_index()
+
+
+def class_counts(datasets: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Count tweets, toxic tweets and the toxic ratio of each named version of the dataset."""
+    rows = {
+        name: {"tweets": len(dataset), "toxic": int(dataset["label"].sum()), "toxic_ratio": dataset["label"].mean()}
+        for name, dataset in datasets.items()
+    }
+    return pd.DataFrame.from_dict(rows, orient="index")

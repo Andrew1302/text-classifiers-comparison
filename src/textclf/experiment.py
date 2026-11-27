@@ -118,3 +118,17 @@ def save_results(results: list[ExperimentResult], results_dir: Path) -> tuple[pd
         table_stem = results_dir / "tables" / f"per_fold__{encoder}__{classifier}"
         export_table(fold_table(configuration_folds).round(4), table_stem)
     return per_fold, summary
+
+
+def training_diagnostics(per_fold: pd.DataFrame) -> pd.DataFrame:
+    """Summarize per configuration what training chose: C per fold, iterations, early-stopping score, fit time."""
+    grouped = per_fold.groupby(CONFIGURATION_COLUMNS, sort=False)
+    diagnostics = pd.DataFrame(
+        {"max_iterations": grouped["n_iter"].max(), "fit_seconds_total": grouped["fit_seconds"].sum()}
+    )
+    if "chosen_C" in per_fold:
+        chosen_c = grouped["chosen_C"].agg(lambda values: ", ".join(f"{c:.3g}" for c in values.dropna()))
+        diagnostics.insert(0, "chosen_C_per_fold", chosen_c)
+    if "best_validation_score" in per_fold:
+        diagnostics.insert(2, "early_stopping_accuracy_mean", grouped["best_validation_score"].mean())
+    return diagnostics
