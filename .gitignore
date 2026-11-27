@@ -25,3 +25,7 @@ report/*.blg
 report/*.synctex.gz
 report/*.fls
 report/*.fdb_latexmk
+
+report/*_preview/
+report/*.pdf
+!report/13680150_12552645_13681252.pdf
